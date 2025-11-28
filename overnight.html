@@ -1,0 +1,1917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ITPL Terminal Data Extractor</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js"></script>
+    <style>
+        /* Previous CSS styles remain the same */
+        :root {
+            --primary: #0a0e14;
+            --secondary: #1a1f29;
+            --accent: #39bae6;
+            --warning: #ff8f40;
+            --success: #7fd962;
+            --light: #151a24;
+            --dark: #0a0e14;
+            --text: #e6e6e6;
+            --text-light: #a0a0a0;
+            --border: #2a303c;
+            --shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+            --gradient: linear-gradient(135deg, #0a0e14 0%, #1a1f29 100%);
+            --gradient-secondary: linear-gradient(135deg, #1a1f29 0%, #39bae6 100%);
+            --panel-bg: rgba(26, 31, 41, 0.95);
+            --dashboard-bg: #0a0e14;
+        }
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif;
+        }
+        
+        body {
+            background: var(--dashboard-bg);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.6;
+            background-image: 
+                radial-gradient(circle at 15% 50%, rgba(26, 31, 41, 0.1) 0%, transparent 20%),
+                radial-gradient(circle at 85% 30%, rgba(57, 186, 230, 0.05) 0%, transparent 20%);
+            overflow-x: hidden;
+        }
+        
+        .container {
+            width: 100%;
+            min-height: 100vh;
+            margin: 0 auto;
+            background-color: var(--panel-bg);
+            box-shadow: var(--shadow);
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        header {
+            background: var(--gradient);
+            color: white;
+            padding: 30px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" opacity="0.05"><defs><pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M 10 0 L 0 0 0 10" fill="none" stroke="white" stroke-width="1"/></pattern></defs><rect width="100" height="100" fill="url(%23grid)"/></svg>');
+        }
+        
+        h1 {
+            font-size: 2.8rem;
+            margin-bottom: 10px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            position: relative;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .subtitle {
+            font-size: 1.3rem;
+            opacity: 0.9;
+            font-weight: 300;
+            position: relative;
+        }
+        
+        .content {
+            display: flex;
+            flex-wrap: wrap;
+            padding: 30px;
+            gap: 30px;
+            flex: 1;
+        }
+        
+        .input-section, .output-section {
+            flex: 1;
+            min-width: 350px;
+            padding: 30px;
+            background-color: var(--light);
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--border);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        
+        .input-section:hover, .output-section:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+        }
+        
+        h2 {
+            color: var(--text);
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid var(--accent);
+            font-weight: 600;
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        h2::before {
+            content: '▶';
+            color: var(--accent);
+            font-size: 1.2rem;
+        }
+        
+        .paste-area {
+            border: 3px dashed var(--accent);
+            border-radius: 12px;
+            padding: 40px 30px;
+            text-align: center;
+            margin-bottom: 25px;
+            background-color: rgba(57, 186, 230, 0.05);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            min-height: 220px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+        
+        .paste-area:hover {
+            background-color: rgba(57, 186, 230, 0.1);
+            border-color: var(--success);
+            transform: translateY(-2px);
+        }
+        
+        .paste-area.drag-over {
+            background-color: rgba(57, 186, 230, 0.15);
+            border-color: var(--success);
+            transform: scale(1.02);
+        }
+        
+        .paste-area::before {
+            content: '📋';
+            font-size: 3.5rem;
+            margin-bottom: 20px;
+            display: block;
+            filter: grayscale(0.3);
+        }
+        
+        .paste-area p {
+            margin-bottom: 12px;
+            font-size: 1.1rem;
+            font-weight: 500;
+            color: var(--text);
+        }
+        
+        .paste-hint {
+            font-size: 0.9rem;
+            color: var(--text-light);
+            margin-top: 8px;
+        }
+        
+        .preview-container {
+            margin-top: 25px;
+            text-align: center;
+        }
+        
+        #imagePreview {
+            max-width: 100%;
+            max-height: 220px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            display: none;
+            border: 2px solid var(--border);
+        }
+        
+        .manual-input {
+            margin-top: 25px;
+        }
+        
+        .manual-input p {
+            margin-bottom: 12px;
+            font-weight: 500;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .manual-input p::before {
+            content: '📝';
+        }
+        
+        textarea {
+            width: 100%;
+            height: 160px;
+            padding: 18px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            font-size: 15px;
+            resize: vertical;
+            transition: all 0.3s;
+            background: var(--secondary);
+            color: var(--text);
+            line-height: 1.5;
+            font-family: 'Consolas', 'Monaco', monospace;
+        }
+        
+        textarea:focus {
+            border-color: var(--accent);
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(57, 186, 230, 0.1);
+        }
+        
+        textarea::placeholder {
+            color: var(--text-light);
+        }
+        
+        .buttons {
+            display: flex;
+            gap: 12px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 14px 24px;
+            background: var(--gradient-secondary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            flex: 1;
+            min-width: 140px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: left 0.5s;
+        }
+        
+        button:hover::before {
+            left: 100%;
+        }
+        
+        button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        }
+        
+        button:active {
+            transform: translateY(-1px);
+        }
+        
+        .copy-btn {
+            background: linear-gradient(135deg, var(--success), #6bc04d);
+        }
+        
+        .output-columns {
+            display: flex;
+            gap: 20px;
+            margin-top: 25px;
+        }
+        
+        .column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--secondary);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--border);
+            transition: transform 0.3s;
+        }
+        
+        .column:hover {
+            transform: translateY(-5px);
+        }
+        
+        .column-header {
+            background: var(--gradient-secondary);
+            color: white;
+            padding: 18px;
+            text-align: center;
+            font-weight: 600;
+            font-size: 1.1rem;
+            letter-spacing: 0.5px;
+        }
+        
+        .column-content {
+            padding: 20px;
+            height: 320px;
+            overflow-y: auto;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            white-space: pre-wrap;
+            border: 1px solid var(--border);
+            border-top: none;
+            background: var(--light);
+            color: var(--text);
+            font-size: 14px;
+            line-height: 1.8;
+        }
+        
+        .column-content::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .column-content::-webkit-scrollbar-track {
+            background: var(--secondary);
+            border-radius: 3px;
+        }
+        
+        .column-content::-webkit-scrollbar-thumb {
+            background: var(--accent);
+            border-radius: 3px;
+        }
+        
+        .column-buttons {
+            padding: 15px;
+            background-color: var(--light);
+            border-top: 1px solid var(--border);
+            text-align: center;
+        }
+        
+        .instructions {
+            background: linear-gradient(135deg, #1a232e, #1f2835);
+            padding: 25px;
+            border-radius: 12px;
+            margin-top: 25px;
+            border-left: 5px solid var(--accent);
+        }
+        
+        .instructions h3 {
+            color: var(--text);
+            margin-bottom: 15px;
+            font-size: 1.3rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .instructions h3::before {
+            content: '💡';
+        }
+        
+        .instructions ul {
+            padding-left: 20px;
+        }
+        
+        .instructions li {
+            margin-bottom: 10px;
+            position: relative;
+            padding-left: 10px;
+            color: var(--text-light);
+        }
+        
+        .instructions li::before {
+            content: '•';
+            color: var(--accent);
+            font-weight: bold;
+            position: absolute;
+            left: -15px;
+        }
+        
+        .example {
+            background: linear-gradient(135deg, #2a231a, #322a1f);
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+            border: 1px solid rgba(255, 143, 64, 0.2);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            color: var(--text-light);
+        }
+        
+        .progress-container {
+            margin-top: 20px;
+            background-color: var(--secondary);
+            border-radius: 8px;
+            overflow: hidden;
+            display: none;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.3);
+        }
+        
+        .progress-bar {
+            height: 24px;
+            background: var(--gradient-secondary);
+            width: 0%;
+            transition: width 0.4s ease;
+            text-align: center;
+            color: white;
+            font-size: 13px;
+            line-height: 24px;
+            font-weight: 600;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .progress-bar::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            animation: shimmer 2s infinite;
+        }
+        
+        @keyframes shimmer {
+            0% { left: -100%; }
+            100% { left: 100%; }
+        }
+        
+        .status {
+            margin-top: 15px;
+            text-align: center;
+            font-style: italic;
+            color: var(--text-light);
+            font-size: 14px;
+            min-height: 20px;
+        }
+        
+        .copy-notification {
+            position: fixed;
+            top: 25px;
+            right: 25px;
+            background: var(--success);
+            color: white;
+            padding: 18px 28px;
+            border-radius: 8px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+            display: none;
+            z-index: 1000;
+            font-weight: 600;
+            animation: slideIn 0.3s ease;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        .feature-highlight {
+            background: linear-gradient(135deg, #1a2a1a, #1f2f1f);
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            border: 1px solid rgba(127, 217, 98, 0.2);
+            font-size: 14px;
+            color: var(--text-light);
+        }
+
+        .mode-selector {
+            background: linear-gradient(135deg, #2a231a, #322a1f);
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            border: 1px solid rgba(255, 143, 64, 0.2);
+        }
+
+        .setting-option {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 8px 0;
+        }
+
+        .setting-option label {
+            font-size: 14px;
+            color: var(--text);
+            font-weight: 500;
+        }
+
+        .setting-option select {
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--secondary);
+            color: var(--text);
+            min-width: 150px;
+        }
+
+        .mode-info {
+            background: #1a2a1a;
+            padding: 12px;
+            border-radius: 6px;
+            margin-top: 10px;
+            border-left: 4px solid var(--success);
+            font-size: 13px;
+            color: var(--text-light);
+        }
+        
+        .ocr-options {
+            background: linear-gradient(135deg, #1a232e, #1f2835);
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            border: 1px solid rgba(57, 186, 230, 0.2);
+        }
+        
+        .ocr-options h3 {
+            font-size: 1.1rem;
+            margin-bottom: 10px;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .ocr-options h3::before {
+            content: '🔍';
+        }
+        
+        .ocr-option-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-top: 10px;
+        }
+        
+        .ocr-option {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .ocr-option label {
+            font-size: 13px;
+            color: var(--text);
+        }
+        
+        .ocr-option input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--accent);
+        }
+
+        .highlight-error {
+            background-color: #2a1a1a !important;
+            border: 2px solid var(--warning) !important;
+            color: #ff8f40 !important;
+        }
+
+        .error-message {
+            background: #2a1a1a;
+            color: #ff8f40;
+            padding: 10px;
+            border-radius: 6px;
+            margin: 10px 0;
+            border-left: 4px solid var(--warning);
+            font-size: 13px;
+        }
+
+        .comma-warning {
+            background: #2a231a;
+            color: #ff8f40;
+            padding: 12px;
+            border-radius: 6px;
+            margin: 10px 0;
+            border-left: 4px solid #ff8f40;
+            font-size: 13px;
+        }
+
+        .comma-highlight {
+            background-color: #2a231a !important;
+            border: 2px solid #ff8f40 !important;
+            color: #ff8f40 !important;
+        }
+
+        .warning-icon::before {
+            content: '⚠️';
+            margin-right: 8px;
+        }
+        
+        .google-sheets-section {
+            background: linear-gradient(135deg, #1a232e, #1f2835);
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            border: 1px solid rgba(57, 186, 230, 0.2);
+        }
+        
+        .google-sheets-section h3 {
+            font-size: 1.1rem;
+            margin-bottom: 10px;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .google-sheets-section h3::before {
+            content: '📊';
+        }
+        
+        .sheet-link-container {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .sheet-link-container textarea {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid var(--border);
+            border-radius: 6px;
+            font-size: 14px;
+            height: 80px;
+        }
+        
+        .sheet-link-container textarea:focus {
+            border-color: var(--accent);
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(57, 186, 230, 0.1);
+        }
+        
+        .sheet-link-container textarea:disabled {
+            background-color: var(--dark);
+            color: var(--text-light);
+            cursor: not-allowed;
+        }
+        
+        .sheet-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .sheet-actions button {
+            flex: 1;
+            padding: 10px;
+            font-size: 14px;
+        }
+        
+        .lock-btn {
+            background: linear-gradient(135deg, #ff8f40, #e67e22);
+        }
+        
+        .unlock-btn {
+            background: linear-gradient(135deg, #6b7280, #4b5563);
+        }
+        
+        .upload-btn {
+            background: linear-gradient(135deg, var(--success), #6bc04d);
+        }
+        
+        .auto-upload-btn {
+            background: linear-gradient(135deg, #9b59b6, #8e44ad);
+        }
+        
+        .sheet-status {
+            margin-top: 10px;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .sheet-status.connected {
+            background: #1a2a1a;
+            color: var(--success);
+            border-left: 4px solid var(--success);
+        }
+        
+        .sheet-status.disconnected {
+            background: #2a1a1a;
+            color: var(--warning);
+            border-left: 4px solid var(--warning);
+        }
+        
+        .sheet-status.locked {
+            background: #2a231a;
+            color: #ff8f40;
+            border-left: 4px solid #ff8f40;
+        }
+        
+        .sheet-status.auto-upload {
+            background: #2a1a2a;
+            color: #9b59b6;
+            border-left: 4px solid #9b59b6;
+        }
+        
+        .sheet-status::before {
+            font-size: 16px;
+        }
+        
+        .sheet-status.connected::before {
+            content: '✅';
+        }
+        
+        .sheet-status.disconnected::before {
+            content: '❌';
+        }
+        
+        .sheet-status.locked::before {
+            content: '🔒';
+        }
+        
+        .sheet-status.auto-upload::before {
+            content: '🔄';
+        }
+        
+        /* NEW STYLES FOR EXCEL BOX */
+        .excel-box-section {
+            background: linear-gradient(135deg, #1a232e, #1f2835);
+            padding: 25px;
+            border-radius: 12px;
+            margin-top: 25px;
+            border: 1px solid rgba(57, 186, 230, 0.2);
+        }
+        
+        .excel-box-section h3 {
+            font-size: 1.3rem;
+            margin-bottom: 15px;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .excel-box-section h3::before {
+            content: '📊';
+        }
+        
+        .excel-table-container {
+            overflow-x: auto;
+            margin-top: 15px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--light);
+        }
+        
+        .excel-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 13px;
+        }
+        
+        .excel-table th {
+            background: var(--gradient-secondary);
+            color: white;
+            padding: 12px 8px;
+            text-align: center;
+            font-weight: 600;
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .excel-table th:last-child {
+            border-right: none;
+        }
+        
+        .excel-table td {
+            padding: 10px 8px;
+            border-bottom: 1px solid var(--border);
+            border-right: 1px solid var(--border);
+            text-align: center;
+            background: var(--secondary);
+            color: var(--text);
+        }
+        
+        .excel-table td:last-child {
+            border-right: none;
+        }
+        
+        .excel-table tr:last-child td {
+            border-bottom: none;
+        }
+        
+        .excel-table td.unreadable {
+            background-color: #2a1a1a;
+            color: var(--warning);
+            font-style: italic;
+        }
+        
+        .excel-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .excel-actions button {
+            flex: 1;
+            min-width: 150px;
+            padding: 12px;
+            font-size: 14px;
+        }
+        
+        .copy-all-btn {
+            background: linear-gradient(135deg, var(--success), #6bc04d);
+        }
+        
+        .clear-excel-btn {
+            background: linear-gradient(135deg, #ff8f40, #e67e22);
+        }
+        
+        .excel-status {
+            margin-top: 10px;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .excel-status.ready {
+            background: #1a2a1a;
+            color: var(--success);
+            border-left: 4px solid var(--success);
+        }
+        
+        .excel-status.empty {
+            background: #2a231a;
+            color: #ff8f40;
+            border-left: 4px solid #ff8f40;
+        }
+        
+        .excel-status::before {
+            font-size: 16px;
+        }
+        
+        .excel-status.ready::before {
+            content: '✅';
+        }
+        
+        .excel-status.empty::before {
+            content: '📋';
+        }
+        
+        @media (max-width: 768px) {
+            .content {
+                flex-direction: column;
+                padding: 20px;
+            }
+            
+            .output-columns {
+                flex-direction: column;
+            }
+            
+            .buttons {
+                flex-direction: column;
+            }
+            
+            button {
+                width: 100%;
+            }
+            
+            h1 {
+                font-size: 2.2rem;
+            }
+            
+            .paste-area {
+                padding: 30px 20px;
+            }
+            
+            .sheet-link-container {
+                flex-direction: column;
+            }
+            
+            .excel-actions {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="copy-notification" id="copyNotification">Copied to clipboard!</div>
+    
+    <div class="container">
+        <header>
+            <h1>ITPL-OVER NIGHT SOLAR</h1>
+            <h3>WIRING TABLE</h3>
+            <p class="subtitle">Paste Screenshots Directly</p>
+        </header>
+        
+        <div class="content">
+            <div class="input-section">
+                <h2>Paste Screenshot Here</h2>
+                
+                <div class="paste-area" id="pasteArea">
+                    <p><strong>Click here and paste screenshot (Ctrl+V)</strong></p>
+                    <p class="paste-hint">For best results, use clear screenshots with good contrast</p>
+                </div>
+
+                <div class="mode-selector">
+                    <h3 style="font-size: 1.1rem; margin-bottom: 10px;">Processing Mode</h3>
+                    <div class="setting-option">
+                        <label for="processingMode">Select Mode:</label>
+                        <select id="processingMode">
+                            <option value="standard">Standard Terminal</option>
+                            <option value="advanced" selected>Advanced Terminal</option>
+                            <option value="reversed">Reversed Format</option>
+                        </select>
+                    </div>
+                    <div class="mode-info" id="modeInfo">
+                        <strong>Advanced Terminal Mode:</strong> Uses box numbers as source terminal<br>
+                        <em>Example: "8♦ 1HA-12* 1GND-2*" → Source: 8, Device: 1HA, Terminal: 12 AND Source: 8, Device: 1GND, Terminal: 2</em>
+                    </div>
+                </div>
+                
+                <div class="ocr-options">
+                    <h3>OCR Enhancement Options</h3>
+                    <div class="ocr-option-group">
+                        <div class="ocr-option">
+                            <input type="checkbox" id="ocrPreprocess" checked>
+                            <label for="ocrPreprocess">Enable OCR Preprocessing</label>
+                        </div>
+                        <div class="ocr-option">
+                            <input type="checkbox" id="ocrFixNumbers" checked>
+                            <label for="ocrFixNumbers">Fix Number Recognition</label>
+                        </div>
+                        <div class="ocr-option">
+                            <input type="checkbox" id="ocrFixCharacters" checked>
+                            <label for="ocrFixCharacters">Fix Character Recognition</label>
+                        </div>
+                    </div>
+                    
+                    <!-- Google Sheets Integration Section -->
+                    <div class="google-sheets-section">
+                        <h3>Google Sheets Integration</h3>
+                        <div class="sheet-link-container">
+                            <textarea id="sheetLink" placeholder="Paste Google Sheets link here...">https://docs.google.com/spreadsheets/d/17bXVqpRXgBe27nqgB4xqjgY4USpT2cmHXW_f9woHH8o/edit?gid=0#gid=0</textarea>
+                        </div>
+                        <div class="sheet-actions">
+                            <button id="lockSheetBtn" class="lock-btn">Lock Link</button>
+                            <button id="unlockSheetBtn" class="unlock-btn">Unlock Link</button>
+                            <button id="autoUploadBtn" class="auto-upload-btn">Auto Upload ON</button>
+                        </div>
+                        <div id="sheetStatus" class="sheet-status disconnected">Not connected to Google Sheets</div>
+                    </div>
+                </div>
+                
+                <div class="progress-container" id="progressContainer">
+                    <div class="progress-bar" id="progressBar">0%</div>
+                </div>
+                
+                <div class="status" id="statusMessage"></div>
+                
+                <div class="preview-container">
+                    <img id="imagePreview" alt="Image preview">
+                </div>
+                
+                <div class="manual-input">
+                    <p>Or enter data manually:</p>
+                    <textarea id="inputData" placeholder="Extracted text will appear here automatically, or you can paste data manually
+
+
+5♦ 1DA-2*
+6♦ 1DA-6*
+7♦ 1DA-10*
+8♦ 1HA-12* 1GND-2*"></textarea>
+                </div>
+                
+                <div class="buttons">
+                    <button id="extractBtn"> Extract Data</button>
+                    <button id="clearBtn"> Clear All</button>
+                </div>
+            </div>
+            
+            <div class="output-section">
+                <h2>Extracted Data - Copy Individual Columns</h2>
+                
+                <div class="output-columns">
+                    <div class="column">
+                        <div class="column-header">Source Terminal</div>
+                        <div id="sourceTerminal" class="column-content"></div>
+                        <div class="column-buttons">
+                            <button class="copy-btn" onclick="copyColumn('sourceTerminal')">Copy Source Terminal</button>
+                        </div>
+                    </div>
+                    
+                    <div class="column">
+                        <div class="column-header">Destination Device</div>
+                        <div id="destinationDevice" class="column-content"></div>
+                        <div class="column-buttons">
+                            <button class="copy-btn" onclick="copyColumn('destinationDevice')">Copy Destination Device</button>
+                        </div>
+                    </div>
+                    
+                    <div class="column">
+                        <div class="column-header">Destination Terminal</div>
+                        <div id="destinationTerminal" class="column-content"></div>
+                        <div class="column-buttons">
+                            <button class="copy-btn" onclick="copyColumn('destinationTerminal')">Copy Destination Terminal</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="errorSection"></div>
+                <div id="commaWarningSection"></div>
+
+                <!-- NEW EXCEL BOX SECTION -->
+                <div class="excel-box-section">
+                    <h3>Excel Data Box</h3>
+                    <p>Extracted data appears here in Excel format. Unreadable data is highlighted in orange.</p>
+                    
+                    <div class="excel-table-container">
+                        <table class="excel-table" id="excelTable">
+                            <thead>
+                                <tr>
+                                    <th>Source Terminal</th>
+                                    <th>Destination Device</th>
+                                    <th>Destination Terminal</th>
+                                </tr>
+                            </thead>
+                            <tbody id="excelTableBody">
+                                <!-- Excel data will be populated here -->
+                                <tr>
+                                    <td colspan="3" style="text-align: center; padding: 40px; color: var(--text-light);">
+                                        No data extracted yet. Paste an image or enter data manually.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div class="excel-actions">
+                        <button id="copyAllBtn" class="copy-all-btn">Copy All Excel Data</button>
+                        <button id="clearExcelBtn" class="clear-excel-btn">Clear Excel Data</button>
+                    </div>
+                    
+                    <div id="excelStatus" class="excel-status empty">Excel box is empty</div>
+                </div>
+
+                <div class="feature-highlight">
+                    <strong>Please Read:</strong> 
+                    ITPL Wiring table can do mistake. please check important info for better call back result
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let extractedData = {
+            sourceTerminal: [],
+            destinationDevice: [],
+            destinationTerminal: []
+        };
+
+        let unrecognizedLines = [];
+        let commaLines = [];
+        let isSheetLocked = false;
+        let isAutoUpload = false;
+        let currentSheetId = null;
+        let allExtractedData = [];
+        
+        // NEW: Track unreadable data positions
+        let unreadablePositions = [];
+        
+        document.getElementById('extractBtn').addEventListener('click', extractData);
+        document.getElementById('clearBtn').addEventListener('click', clearData);
+        document.getElementById('lockSheetBtn').addEventListener('click', lockSheetLink);
+        document.getElementById('unlockSheetBtn').addEventListener('click', unlockSheetLink);
+        document.getElementById('autoUploadBtn').addEventListener('click', toggleAutoUpload);
+        
+        // NEW: Excel box event listeners
+        document.getElementById('copyAllBtn').addEventListener('click', copyAllExcelData);
+        document.getElementById('clearExcelBtn').addEventListener('click', clearExcelData);
+        
+        // Mode change handler
+        document.getElementById('processingMode').addEventListener('change', function() {
+            const modeInfo = document.getElementById('modeInfo');
+            if (this.value === 'advanced') {
+                modeInfo.innerHTML = '<strong>Advanced Mode:</strong> Uses box numbers as source terminal<br><em>Example: "8♦ 1HA-12* 1GND-2*" → Source: 8, Device: 1HA, Terminal: 12 AND Source: 8, Device: 1GND, Terminal: 2</em>';
+            } else if (this.value === 'reversed') {
+                modeInfo.innerHTML = '<strong>Reversed Format Mode:</strong> For data where sides are reversed<br><em>Example: "4FU4-1 - 1" → Source: 1, Device: 4FU4, Terminal: 1</em>';
+            } else {
+                modeInfo.innerHTML = '<strong>Standard Mode:</strong> Uses dot (.) notation for source terminal<br><em>Example: "1. P4L-25, 4FU2-1" → Source: 1, Device: P4L, Terminal: 25 AND Source: 1, Device: 4FU2, Terminal: 1</em>';
+            }
+        });
+        
+        // Paste area event listeners
+        const pasteArea = document.getElementById('pasteArea');
+        
+        // Click to focus for paste
+        pasteArea.addEventListener('click', function() {
+            this.focus();
+        });
+        
+        // Handle paste event
+        pasteArea.addEventListener('paste', handlePaste);
+        
+        // Handle drag and drop
+        pasteArea.addEventListener('dragover', function(e) {
+            e.preventDefault();
+            this.classList.add('drag-over');
+        });
+        
+        pasteArea.addEventListener('dragleave', function(e) {
+            e.preventDefault();
+            this.classList.remove('drag-over');
+        });
+        
+        pasteArea.addEventListener('drop', function(e) {
+            e.preventDefault();
+            this.classList.remove('drag-over');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleImageFile(files[0]);
+            }
+        });
+        
+        // Make paste area focusable
+        pasteArea.setAttribute('tabindex', '0');
+        
+        function handlePaste(e) {
+            const items = e.clipboardData.items;
+            
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.indexOf('image') !== -1) {
+                    const blob = items[i].getAsFile();
+                    handleImageFile(blob);
+                    break;
+                }
+            }
+        }
+        
+        function handleImageFile(blob) {
+            const preview = document.getElementById('imagePreview');
+            const reader = new FileReader();
+            
+            reader.onload = function(e) { 
+                preview.src = e.target.result;
+                preview.style.display = 'block';
+                
+                // Start OCR processing
+                processImageWithOCR(blob);
+            };
+            
+            reader.readAsDataURL(blob);
+        }
+        
+        async function processImageWithOCR(blob) {
+            const statusMessage = document.getElementById('statusMessage');
+            const progressContainer = document.getElementById('progressContainer');
+            const progressBar = document.getElementById('progressBar');
+            
+            statusMessage.textContent = 'Processing screenshot with OCR...';
+            progressContainer.style.display = 'block';
+            
+            try {
+                const { data: { text } } = await Tesseract.recognize(
+                    blob,
+                    'eng',
+                    {
+                        logger: progress => {
+                            if (progress.status === 'recognizing text') {
+                                const percentage = Math.round(progress.progress * 100);
+                                progressBar.style.width = `${percentage}%`;
+                                progressBar.textContent = `${percentage}%`;
+                                statusMessage.textContent = `Extracting text: ${percentage}%`;
+                            }
+                        }
+                    }
+                );
+                
+                // Apply OCR post-processing
+                let processedText = text;
+                
+                // Apply OCR fixes if enabled
+                if (document.getElementById('ocrFixNumbers').checked) {
+                    processedText = fixOCRNumberErrors(processedText);
+                }
+                
+                if (document.getElementById('ocrFixCharacters').checked) {
+                    processedText = fixOCRCharacterErrors(processedText);
+                }
+                
+                // Display extracted text
+                document.getElementById('inputData').value = processedText;
+                statusMessage.textContent = 'Text extraction complete!';
+                
+                // Auto-extract data
+                setTimeout(extractData, 500);
+                
+            } catch (error) {
+                console.error('OCR Error:', error);
+                statusMessage.textContent = 'Error extracting text from screenshot. Please try again or enter text manually.';
+                progressContainer.style.display = 'none';
+            }
+        }
+        
+        // OCR post-processing functions
+        function fixOCRNumberErrors(text) {
+            let fixedText = text;
+            
+            // Fix common OCR number recognition errors
+            fixedText = fixedText.replace(/(\s)188(\s|$)/g, '$118$2');
+            fixedText = fixedText.replace(/(\s)200(\s|$)/g, '$120$2');
+            fixedText = fixedText.replace(/(\d{2,})([A-Z]{2,})/g, '$1 $2');
+            fixedText = fixedText.replace(/([A-Z]\d[A-Z])(\d)/g, '$1 $2');
+            
+            return fixedText;
+        }
+        
+        function fixOCRCharacterErrors(text) {
+            let fixedText = text;
+            
+            // Fix diamond symbols and other special characters
+            fixedText = fixedText.replace(/[♦●•]/g, ' ');
+            
+            // Fix common OCR character errors
+            const charFixes = [
+                { wrong: /(\s)O(\s|$)/g, correct: '$10$2' },
+                { wrong: /(\s)l(\s|$)/g, correct: '$11$2' },
+                { wrong: /(\s)\|(\s|$)/g, correct: '$11$2' },
+            ];
+            
+            charFixes.forEach(fix => {
+                fixedText = fixedText.replace(fix.wrong, fix.correct);
+            });
+            
+            return fixedText;
+        }
+        
+        function extractData() {
+            const inputData = document.getElementById('inputData').value;
+            const processingMode = document.getElementById('processingMode').value;
+            const lines = inputData.split('\n').filter(line => line.trim() !== '');
+            
+            // Reset data
+            extractedData = {
+                sourceTerminal: [],
+                destinationDevice: [],
+                destinationTerminal: []
+            };
+            unrecognizedLines = [];
+            commaLines = [];
+            unreadablePositions = []; // NEW: Reset unreadable positions
+
+            // Clear previous errors and warnings
+            document.getElementById('errorSection').innerHTML = '';
+            document.getElementById('commaWarningSection').innerHTML = '';
+            
+            if (processingMode === 'advanced') {
+                extractAdvancedTerminalData(lines);
+            } else if (processingMode === 'reversed') {
+                extractReversedFormatData(lines);
+            } else {
+                extractStandardTerminalData(lines);
+            }
+            
+            // Update the output columns
+            updateOutputColumns();
+            
+            // NEW: Update the Excel box
+            updateExcelBox();
+            
+            // Show errors if any
+            showUnrecognizedLines();
+            showCommaWarnings();
+            
+            // Update sheet status
+            updateSheetStatus();
+            
+            // Save to all extracted data
+            saveToAllData();
+            
+            // Auto-upload if enabled
+            if (isAutoUpload) {
+                prepareDataForGoogleSheets();
+            }
+        }
+
+        function extractAdvancedTerminalData(lines) {
+            console.log("=== ADVANCED MODE PROCESSING STARTED ===");
+            
+            lines.forEach((line, index) => {
+                console.log(`Processing line ${index + 1}: "${line}"`);
+                
+                const cleanLine = line.trim();
+                let sourceTerminal = null;
+                let deviceTerminalPairs = [];
+                
+                // Check if line contains comma
+                const hasComma = cleanLine.includes(',');
+                if (hasComma) {
+                    commaLines.push({
+                        line: cleanLine,
+                        originalLine: line,
+                        lineNumber: index + 1,
+                        mode: 'advanced'
+                    });
+                }
+                
+                // Extract source terminal (first number in line)
+                const sourceMatch = cleanLine.match(/^(\d+)/);
+                if (sourceMatch) {
+                    sourceTerminal = sourceMatch[1].trim();
+                    console.log(`Found source terminal: ${sourceTerminal}`);
+                }
+                
+                // Extract ALL device-terminal pairs in the line
+                const deviceTerminalRegex = /([A-Za-z0-9]{2,})-([A-Za-z0-9*]{1,})/g;
+                let match;
+                
+                while ((match = deviceTerminalRegex.exec(cleanLine)) !== null) {
+                    const device = match[1].trim();
+                    const terminal = match[2].trim().replace(/\*/g, '');
+                    
+                    console.log(`Found device-terminal pair: ${device}-${terminal}`);
+                    deviceTerminalPairs.push({ device, terminal });
+                }
+                
+                // If we found source terminal and device-terminal pairs, add them to extracted data
+                if (sourceTerminal && deviceTerminalPairs.length > 0) {
+                    deviceTerminalPairs.forEach(pair => {
+                        extractedData.sourceTerminal.push(sourceTerminal);
+                        extractedData.destinationDevice.push(pair.device);
+                        extractedData.destinationTerminal.push(pair.terminal);
+                    });
+                } else {
+                    // If no valid data found, mark as unrecognized
+                    if (cleanLine.length > 5) {
+                        console.log(`No valid data found in line: "${line}"`);
+                        unrecognizedLines.push({
+                            line: cleanLine,
+                            originalLine: line,
+                            lineNumber: index + 1
+                        });
+                        
+                        // NEW: Add unreadable data markers
+                        if (sourceTerminal) {
+                            extractedData.sourceTerminal.push(sourceTerminal);
+                            extractedData.destinationDevice.push("UNREADABLE");
+                            extractedData.destinationTerminal.push("UNREADABLE");
+                            unreadablePositions.push(extractedData.sourceTerminal.length - 1);
+                        } else if (deviceTerminalPairs.length > 0) {
+                            deviceTerminalPairs.forEach(pair => {
+                                extractedData.sourceTerminal.push("UNREADABLE");
+                                extractedData.destinationDevice.push(pair.device);
+                                extractedData.destinationTerminal.push(pair.terminal);
+                                unreadablePositions.push(extractedData.sourceTerminal.length - 1);
+                            });
+                        }
+                    }
+                }
+            });
+        }
+
+        function extractReversedFormatData(lines) {
+            console.log("=== REVERSED FORMAT PROCESSING STARTED ===");
+            
+            lines.forEach((line, index) => {
+                console.log(`Processing line ${index + 1}: "${line}"`);
+                
+                const cleanLine = line.trim().replace(/\s+/g, ' ');
+                
+                // Check if line contains comma
+                const hasComma = cleanLine.includes(',');
+                if (hasComma) {
+                    commaLines.push({
+                        line: cleanLine,
+                        originalLine: line,
+                        lineNumber: index + 1,
+                        mode: 'reversed'
+                    });
+                }
+                
+                const patterns = [
+                    /([A-Za-z0-9]{2,})-([A-Za-z0-9*]{1,})\s*-\s*(\d+)/,
+                    /([A-Za-z0-9]{2,})-([A-Za-z0-9*]{1,})\s+(\d+)/,
+                    /([A-Za-z0-9]{2,})-([A-Za-z0-9*]{1,}).*?(\d+)$/
+                ];
+                
+                let match = null;
+                for (let pattern of patterns) {
+                    match = cleanLine.match(pattern);
+                    if (match) break;
+                }
+                
+                if (match) {
+                    const device = match[1].trim();
+                    const terminal = match[2].trim().replace(/\*/g, '');
+                    const sourceTerminal = match[3].trim();
+                    
+                    console.log(`Found reversed format: Device: "${device}", Terminal: "${terminal}", Source: "${sourceTerminal}"`);
+                    
+                    extractedData.sourceTerminal.push(sourceTerminal);
+                    extractedData.destinationDevice.push(device);
+                    extractedData.destinationTerminal.push(terminal);
+                } else {
+                    console.log(`No reversed format match found in line: "${line}"`);
+                    
+                    const deviceTerminalMatch = cleanLine.match(/([A-Za-z0-9]{2,})-([A-Za-z0-9*]{1,})/);
+                    if (deviceTerminalMatch) {
+                        const device = deviceTerminalMatch[1].trim();
+                        const terminal = deviceTerminalMatch[2].trim().replace(/\*/g, '');
+                        
+                        const sourceMatch = cleanLine.match(/(\d+)(?!.*\d)/);
+                        if (sourceMatch) {
+                            const sourceTerminal = sourceMatch[1].trim();
+                            console.log(`Alternative match: Device: "${device}", Terminal: "${terminal}", Source: "${sourceTerminal}"`);
+                            
+                            extractedData.sourceTerminal.push(sourceTerminal);
+                            extractedData.destinationDevice.push(device);
+                            extractedData.destinationTerminal.push(terminal);
+                        } else {
+                            // NEW: Add unreadable data
+                            extractedData.sourceTerminal.push("UNREADABLE");
+                            extractedData.destinationDevice.push(device);
+                            extractedData.destinationTerminal.push(terminal);
+                            unreadablePositions.push(extractedData.sourceTerminal.length - 1);
+                            
+                            unrecognizedLines.push({
+                                line: cleanLine,
+                                originalLine: line,
+                                lineNumber: index + 1
+                            });
+                        }
+                    } else if (cleanLine.length > 5) {
+                        // NEW: Add completely unreadable line
+                        extractedData.sourceTerminal.push("UNREADABLE");
+                        extractedData.destinationDevice.push("UNREADABLE");
+                        extractedData.destinationTerminal.push("UNREADABLE");
+                        unreadablePositions.push(extractedData.sourceTerminal.length - 1);
+                        
+                        unrecognizedLines.push({
+                            line: cleanLine,
+                            originalLine: line,
+                            lineNumber: index + 1
+                        });
+                    }
+                }
+            });
+        }
+
+        function extractStandardTerminalData(lines) {
+            lines.forEach((line, index) => {
+                let sourceTerminal = "0";
+                
+                // Check if line contains comma
+                const hasComma = line.includes(',');
+                if (hasComma) {
+                    commaLines.push({
+                        line: line.trim(),
+                        originalLine: line,
+                        lineNumber: index + 1,
+                        mode: 'standard'
+                    });
+                }
+                
+                const sourceMatch = line.match(/^([^\.]+)\./);
+                if (sourceMatch) {
+                    sourceTerminal = sourceMatch[1].trim();
+                }
+                
+                const contentToSearch = sourceMatch ? line.substring(line.indexOf('.') + 1) : line;
+                const deviceTerminalPairs = contentToSearch.match(/[^\s,]+-[^\s,]+/g);
+                
+                if (deviceTerminalPairs) {
+                    deviceTerminalPairs.forEach(pair => {
+                        const [device, terminal] = pair.split('-');
+                        const cleanTerminal = terminal.trim().replace(/\*/g, '');
+                        
+                        extractedData.sourceTerminal.push(sourceTerminal);
+                        extractedData.destinationDevice.push(device.trim());
+                        extractedData.destinationTerminal.push(cleanTerminal);
+                    });
+                } else if (line.trim().length > 5) {
+                    // NEW: Add unreadable data
+                    extractedData.sourceTerminal.push(sourceTerminal);
+                    extractedData.destinationDevice.push("UNREADABLE");
+                    extractedData.destinationTerminal.push("UNREADABLE");
+                    unreadablePositions.push(extractedData.sourceTerminal.length - 1);
+                    
+                    unrecognizedLines.push({
+                        line: line.trim(),
+                        originalLine: line,
+                        lineNumber: index + 1
+                    });
+                }
+            });
+        }
+        
+        function updateOutputColumns() {
+            document.getElementById('sourceTerminal').textContent = extractedData.sourceTerminal.join('\n');
+            document.getElementById('destinationDevice').textContent = extractedData.destinationDevice.join('\n');
+            document.getElementById('destinationTerminal').textContent = extractedData.destinationTerminal.join('\n');
+        }
+
+        // NEW: Update Excel Box with extracted data
+        function updateExcelBox() {
+            const tableBody = document.getElementById('excelTableBody');
+            const excelStatus = document.getElementById('excelStatus');
+            
+            // Clear the table
+            tableBody.innerHTML = '';
+            
+            if (extractedData.sourceTerminal.length === 0) {
+                // Show empty state
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="3" style="text-align: center; padding: 40px; color: var(--text-light);">
+                            No data extracted yet. Paste an image or enter data manually.
+                        </td>
+                    </tr>
+                `;
+                excelStatus.textContent = 'Excel box is empty';
+                excelStatus.className = 'excel-status empty';
+                return;
+            }
+            
+            // Populate the table with data
+            for (let i = 0; i < extractedData.sourceTerminal.length; i++) {
+                const row = document.createElement('tr');
+                
+                // Check if this row has unreadable data
+                const isUnreadable = unreadablePositions.includes(i);
+                
+                const sourceCell = document.createElement('td');
+                sourceCell.textContent = extractedData.sourceTerminal[i];
+                if (isUnreadable && extractedData.sourceTerminal[i] === "UNREADABLE") {
+                    sourceCell.className = 'unreadable';
+                }
+                
+                const deviceCell = document.createElement('td');
+                deviceCell.textContent = extractedData.destinationDevice[i];
+                if (isUnreadable && extractedData.destinationDevice[i] === "UNREADABLE") {
+                    deviceCell.className = 'unreadable';
+                }
+                
+                const terminalCell = document.createElement('td');
+                terminalCell.textContent = extractedData.destinationTerminal[i];
+                if (isUnreadable && extractedData.destinationTerminal[i] === "UNREADABLE") {
+                    terminalCell.className = 'unreadable';
+                }
+                
+                row.appendChild(sourceCell);
+                row.appendChild(deviceCell);
+                row.appendChild(terminalCell);
+                tableBody.appendChild(row);
+            }
+            
+            // Update status
+            const unreadableCount = unreadablePositions.length;
+            if (unreadableCount > 0) {
+                excelStatus.textContent = `Excel data ready (${unreadableCount} unreadable entries highlighted)`;
+            } else {
+                excelStatus.textContent = 'Excel data ready';
+            }
+            excelStatus.className = 'excel-status ready';
+        }
+
+        // NEW: Copy all Excel data to clipboard (FIXED - NO HEADERS)
+        function copyAllExcelData() {
+            if (extractedData.sourceTerminal.length === 0) {
+                showNotification('No data to copy!', 'error');
+                return;
+            }
+            
+            // Prepare data in tab-separated format for Excel (WITHOUT HEADERS)
+            let excelData = "";
+            
+            for (let i = 0; i < extractedData.sourceTerminal.length; i++) {
+                excelData += `${extractedData.sourceTerminal[i]}\t${extractedData.destinationDevice[i]}\t${extractedData.destinationTerminal[i]}\n`;
+            }
+            
+            navigator.clipboard.writeText(excelData)
+                .then(() => {
+                    showNotification('All Excel data copied to clipboard!');
+                })
+                .catch(err => {
+                    console.error('Failed to copy: ', err);
+                    showNotification('Failed to copy Excel data', 'error');
+                });
+        }
+
+        // NEW: Clear Excel data
+        function clearExcelData() {
+            const tableBody = document.getElementById('excelTableBody');
+            tableBody.innerHTML = `
+                <tr>
+                    <td colspan="3" style="text-align: center; padding: 40px; color: var(--text-light);">
+                        No data extracted yet. Paste an image or enter data manually.
+                    </td>
+                </tr>
+            `;
+            
+            const excelStatus = document.getElementById('excelStatus');
+            excelStatus.textContent = 'Excel box is empty';
+            excelStatus.className = 'excel-status empty';
+            
+            showNotification('Excel data cleared');
+        }
+
+        function showUnrecognizedLines() {
+            const errorSection = document.getElementById('errorSection');
+            
+            if (unrecognizedLines.length > 0) {
+                let errorHTML = '<div class="error-message">';
+                errorHTML += '<strong>Some lines could not be processed:</strong><br>';
+                
+                unrecognizedLines.forEach(item => {
+                    errorHTML += `Line ${item.lineNumber}: "${item.originalLine}"<br>`;
+                });
+                
+                errorHTML += '<br><em>Please check these lines manually in your input.</em>';
+                errorHTML += '</div>';
+                
+                errorSection.innerHTML = errorHTML;
+                
+                // Highlight the textarea with errors
+                document.getElementById('inputData').classList.add('highlight-error');
+            } else {
+                document.getElementById('inputData').classList.remove('highlight-error');
+            }
+        }
+
+        function showCommaWarnings() {
+            const commaWarningSection = document.getElementById('commaWarningSection');
+            
+            if (commaLines.length > 0) {
+                let warningHTML = '<div class="comma-warning">';
+                warningHTML += '<span class="warning-icon"></span><strong>Mutiple Entries Detected - Manual Check Required:</strong><br>';
+                
+                commaLines.forEach(item => {
+                    warningHTML += `Source Terminal ${item.lineNumber} (${item.mode} mode): "${item.originalLine}"<br>`;
+                });
+                
+                warningHTML += '<br><em>Lines with commas may not be processed correctly. Please verify the extracted data.</em>';
+                warningHTML += '</div>';
+                
+                commaWarningSection.innerHTML = warningHTML;
+                
+                // Add comma highlight to textarea
+                document.getElementById('inputData').classList.add('comma-highlight');
+            } else {
+                document.getElementById('inputData').classList.remove('comma-highlight');
+            }
+        }
+        
+        function copyColumn(columnId) {
+            const text = document.getElementById(columnId).textContent;
+            if (!text) {
+                showNotification('No data to copy!', 'error');
+                return;
+            }
+            
+            navigator.clipboard.writeText(text)
+                .then(() => {
+                    showNotification('Copied to clipboard!');
+                })
+                .catch(err => {
+                    console.error('Failed to copy: ', err);
+                    showNotification('Failed to copy to clipboard', 'error');
+                });
+        }
+        
+        function showNotification(message, type = 'success') {
+            const notification = document.getElementById('copyNotification');
+            notification.textContent = message;
+            notification.style.background = type === 'success' ? 'var(--success)' : 'var(--warning)';
+            notification.style.display = 'block';
+            
+            setTimeout(() => {
+                notification.style.display = 'none';
+            }, 3000);
+        }
+        
+        function clearData() {
+            document.getElementById('inputData').value = '';
+            document.getElementById('sourceTerminal').textContent = '';
+            document.getElementById('destinationDevice').textContent = '';
+            document.getElementById('destinationTerminal').textContent = '';
+            document.getElementById('imagePreview').style.display = 'none';
+            document.getElementById('progressContainer').style.display = 'none';
+            document.getElementById('statusMessage').textContent = '';
+            document.getElementById('errorSection').innerHTML = '';
+            document.getElementById('commaWarningSection').innerHTML = '';
+            document.getElementById('inputData').classList.remove('highlight-error');
+            document.getElementById('inputData').classList.remove('comma-highlight');
+            
+            // NEW: Clear Excel data too
+            clearExcelData();
+            
+            extractedData = {
+                sourceTerminal: [],
+                destinationDevice: [],
+                destinationTerminal: []
+            };
+            unrecognizedLines = [];
+            commaLines = [];
+            unreadablePositions = [];
+        }
+        
+        // Google Sheets Integration Functions
+        
+        function lockSheetLink() {
+            const sheetLink = document.getElementById('sheetLink').value.trim();
+            
+            if (!sheetLink) {
+                showNotification('Please enter a Google Sheets link first!', 'error');
+                return;
+            }
+            
+            if (!isValidGoogleSheetsLink(sheetLink)) {
+                showNotification('Please enter a valid Google Sheets link!', 'error');
+                return;
+            }
+            
+            // Ask for confirmation
+            if (confirm("Do you want to lock this Google Sheets link? Once locked, it cannot be edited until unlocked.")) {
+                isSheetLocked = true;
+                document.getElementById('sheetLink').disabled = true;
+                currentSheetId = extractSheetId(sheetLink);
+                updateSheetStatus();
+                showNotification('Google Sheets link locked successfully!');
+                
+                // Save to localStorage
+                localStorage.setItem('lockedSheetLink', sheetLink);
+            }
+        }
+        
+        function unlockSheetLink() {
+            isSheetLocked = false;
+            document.getElementById('sheetLink').disabled = false;
+            currentSheetId = null;
+            updateSheetStatus();
+            showNotification('Google Sheets link unlocked!');
+            
+            // Remove from localStorage
+            localStorage.removeItem('lockedSheetLink');
+        }
+        
+        function toggleAutoUpload() {
+            isAutoUpload = !isAutoUpload;
+            const button = document.getElementById('autoUploadBtn');
+            const status = document.getElementById('sheetStatus');
+            
+            if (isAutoUpload) {
+                button.textContent = 'Auto Upload ON';
+                button.style.background = 'linear-gradient(135deg, var(--success), #6bc04d)';
+                status.textContent = 'Auto Upload Enabled - Data will be prepared for Google Sheets';
+                status.className = 'sheet-status auto-upload';
+                showNotification('Auto Upload Enabled! Data will be prepared for Google Sheets');
+                
+                // Prepare existing data
+                if (allExtractedData.length > 0) {
+                    prepareDataForGoogleSheets();
+                }
+            } else {
+                button.textContent = 'Auto Upload OFF';
+                button.style.background = 'linear-gradient(135deg, #6b7280, #4b5563)';
+                updateSheetStatus();
+                showNotification('Auto Upload Disabled');
+            }
+        }
+        
+        function updateSheetStatus() {
+            const sheetLink = document.getElementById('sheetLink').value.trim();
+            const sheetStatus = document.getElementById('sheetStatus');
+            
+            if (!sheetLink) {
+                sheetStatus.textContent = 'Not connected to Google Sheets';
+                sheetStatus.className = 'sheet-status disconnected';
+                return;
+            }
+            
+            if (isAutoUpload) {
+                sheetStatus.textContent = 'Auto Upload Enabled - Data will be prepared for Google Sheets';
+                sheetStatus.className = 'sheet-status auto-upload';
+            } else if (isSheetLocked) {
+                sheetStatus.textContent = 'Google Sheets link is locked';
+                sheetStatus.className = 'sheet-status locked';
+            } else {
+                sheetStatus.textContent = 'Google Sheets link is ready';
+                sheetStatus.className = 'sheet-status connected';
+            }
+        }
+        
+        function isValidGoogleSheetsLink(link) {
+            // Basic validation for Google Sheets links
+            return link.includes('docs.google.com/spreadsheets') || 
+                   link.includes('sheets.google.com');
+        }
+        
+        function extractSheetId(url) {
+            // Extract sheet ID from Google Sheets URL
+            const match = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+            return match ? match[1] : null;
+        }
+        
+        function saveToAllData() {
+            // Save current extracted data to all data array
+            for (let i = 0; i < extractedData.sourceTerminal.length; i++) {
+                allExtractedData.push({
+                    source: extractedData.sourceTerminal[i],
+                    device: extractedData.destinationDevice[i],
+                    terminal: extractedData.destinationTerminal[i]
+                });
+            }
+            
+            console.log('All extracted data:', allExtractedData);
+        }
+        
+        function prepareDataForGoogleSheets() {
+            const statusMessage = document.getElementById('statusMessage');
+            
+            if (allExtractedData.length === 0) {
+                showNotification('No data to prepare!', 'error');
+                return;
+            }
+            
+            statusMessage.textContent = 'Preparing data for Google Sheets...';
+            
+            try {
+                // Prepare data in Google Sheets format - SIRF DATA, NO HEADERS
+                const sheetData = [];
+                
+                // Add only data - no headers
+                allExtractedData.forEach(item => {
+                    sheetData.push([item.source, item.device, item.terminal]);
+                });
+                
+                // Create downloadable text for Google Sheets
+                const textData = sheetData.map(row => row.join('\t')).join('\n');
+                
+                // Copy to clipboard automatically
+                navigator.clipboard.writeText(textData)
+                    .then(() => {
+                        statusMessage.textContent = 'Data prepared and copied to clipboard! Ready to paste in Google Sheets';
+                        showNotification('Data copied to clipboard! Paste in Google Sheets (Ctrl+V)');
+                        
+                        // Show instructions
+                        setTimeout(() => {
+                            alert(`DATA READY FOR GOOGLE SHEETS!\n\n1. Open your Google Sheet\n2. Select cell B2 (Column B, Row 2)\n3. Press Ctrl+V to paste\n4. Data will appear in columns B, C, D\n\nTotal rows: ${allExtractedData.length}\n\nData is already copied to your clipboard!`);
+                        }, 1000);
+                    })
+                    .catch(err => {
+                        console.error('Failed to copy: ', err);
+                        // Download as text file as fallback
+                        downloadAsTextFile(textData);
+                    });
+                
+            } catch (error) {
+                console.error('Error preparing data:', error);
+                statusMessage.textContent = 'Error preparing data: ' + error.message;
+                showNotification('Error preparing data', 'error');
+            }
+        }
+        
+        function downloadAsTextFile(textData) {
+            const blob = new Blob([textData], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'google_sheets_data.txt';
+            a.click();
+            URL.revokeObjectURL(url);
+            
+            showNotification('Text file downloaded. Copy content and paste in Google Sheets');
+        }
+        
+        // Check for locked sheet on page load
+        window.addEventListener('load', function() {
+            const savedSheetLink = localStorage.getItem('lockedSheetLink');
+            if (savedSheetLink) {
+                document.getElementById('sheetLink').value = savedSheetLink;
+                isSheetLocked = true;
+                document.getElementById('sheetLink').disabled = true;
+                currentSheetId = extractSheetId(savedSheetLink);
+                updateSheetStatus();
+            }
+        });
+    </script>
+</body>
+</html>
